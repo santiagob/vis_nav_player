@@ -26,7 +26,7 @@ class KeyboardPlayerPyGame(Player):
         super(KeyboardPlayerPyGame, self).__init__()
         
         # Variables for reading exploration data
-        self.save_dir = "data/images_subsample/"
+        self.save_dir = "data/exploration/"
         if not os.path.exists(self.save_dir):
             print(f"Directory {self.save_dir} does not exist, please download exploration data.")
 
@@ -139,7 +139,7 @@ class KeyboardPlayerPyGame(Player):
         """
         Display image from database based on its ID using OpenCV
         """
-        path = self.save_dir + str(id) + ".jpg"
+        path = self.save_dir + str(id) + ".png"
         if os.path.exists(path):
             img = cv2.imread(path)
             cv2.imshow(window_name, img)
@@ -151,7 +151,7 @@ class KeyboardPlayerPyGame(Player):
         """
         Compute SIFT features for images in the data directory
         """
-        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.jpg')])
+        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.png')])
         sift_descriptors = list()
         for img in tqdm(files, desc="Processing images"):
             img = cv2.imread(os.path.join(self.save_dir, img))
@@ -253,7 +253,7 @@ class KeyboardPlayerPyGame(Player):
         if self.database is None:
             self.database = []
             print("Computing VLAD embeddings...")
-            exploration_observation = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.jpg')])
+            exploration_observation = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.png')])
             for img in tqdm(exploration_observation, desc="Processing images"):
                 img = cv2.imread(os.path.join(self.save_dir, img))
                 VLAD = self.get_VLAD(img)
@@ -339,8 +339,13 @@ class KeyboardPlayerPyGame(Player):
                 if self.goal is None:
                     # Get the neighbor nearest to the front view of the target image and set it as goal
                     targets = self.get_target_images()
-                    index = self.get_neighbor(targets[0])
-                    self.goal = index
+                    
+                    index_1 = self.get_neighbor(targets[0])
+                    index_2 = self.get_neighbor(targets[1])
+                    index_3 = self.get_neighbor(targets[2])
+                    index_4 = self.get_neighbor(targets[3])
+
+                    self.goal = (index_1, index_2, index_3, index_4)
                     print(f'Goal ID: {self.goal}')
                                 
                 # Key the state of the keys
