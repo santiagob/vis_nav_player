@@ -352,7 +352,7 @@ class AutonomousNavigatorPerceptrons(Player):
     - Intelligent pathfinding toward goal
     """
     
-    def __init__(self, feature_type='akaze'):  # Changed from 'orb' to 'akaze'
+    def __init__(self, feature_type='dinov2'):  # Changed from 'orb' to 'akaze'
         # Setup before parent init (parent calls reset())
         self.feature_type = feature_type
         self.save_dir = "data/exploration/"

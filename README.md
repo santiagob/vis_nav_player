@@ -21,6 +21,10 @@ python player.py
 3. Modify the player.py to implement your own solutions, 
 unless you have photographic memories!
 
+# Rotation Calibration
+The game uses continuous rotation. A 90° turn requires approximately **36 frames** of LEFT/RIGHT action.
+This was measured using `calibrate_rotation.py` which detects full 360° rotations via perceptual hashing.
+
 # Baseline Solution
 1. Download exploration data from link provided in the class.
 2. Unzip exploration_data.zip and place 'images' and 'images_subsample' under 'vis_nav_player/data' folder.

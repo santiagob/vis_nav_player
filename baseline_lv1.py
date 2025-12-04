@@ -10,6 +10,8 @@ from sklearn.cluster import KMeans
 from sklearn.neighbors import BallTree
 from tqdm import tqdm
 from natsort import natsorted
+import argparse
+import shutil
 
 # Current Changes:
 import networkx as nx
@@ -23,40 +25,74 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 
 # Define a class for a player controlled by keyboard input using pygame
 class KeyboardPlayerPyGame(Player):
-    def __init__(self):
+    def __init__(self, force_regenerate=False):
         # Initialize class variables
         self.fpv = None  # First-person view image
         self.last_act = Action.IDLE  # Last action taken by the player
         self.screen = None  # Pygame screen
         self.keymap = None  # Mapping of keyboard keys to actions
+        self.force_regenerate = force_regenerate
+        
         super(KeyboardPlayerPyGame, self).__init__()
-        # self.tree = None
+        
         # Variables for reading exploration data
         self.save_dir = "data/exploration/"
         if not os.path.exists(self.save_dir):
             print(f"Directory {self.save_dir} does not exist, please download exploration data.")
 
+        # Create cache directory
+        self.cache_dir = "cache/"
+        os.makedirs(self.cache_dir, exist_ok=True)
+        
+        # If force regenerate is True, clear existing cache
+        if self.force_regenerate:
+            self.clear_cache()
+            
+        # Cache file paths
+        self.sift_descriptors_path = os.path.join(self.cache_dir, "sift_descriptors.npy")
+        self.codebook_path = os.path.join(self.cache_dir, "codebook.pkl")
+        self.database_path = os.path.join(self.cache_dir, "VLAD_database.pkl")
+        self.graph_path = os.path.join(self.cache_dir, "knn_graph.pkl")
+
         # Initialize SIFT detector
         # SIFT stands for Scale-Invariant Feature Transform
         self.sift = cv2.SIFT_create()
+        
         # Load pre-trained sift features and codebook
         self.sift_descriptors, self.codebook, self.database = None, None, None
-        if os.path.exists("sift_descriptors.npy"):
-            self.sift_descriptors = np.load("sift_descriptors.npy")
-        if os.path.exists("codebook.pkl"):
-            self.codebook = pickle.load(open("codebook.pkl", "rb"))
-        if os.path.exists("VLAD_database.pkl"):
-            self.database = pickle.load(open("VLAD_database.pkl", "rb"))
+        if os.path.exists(self.sift_descriptors_path):
+            self.sift_descriptors = np.load(self.sift_descriptors_path)
+        if os.path.exists(self.codebook_path):
+            with open(self.codebook_path, "rb") as f:
+                self.codebook = pickle.load(f)
+        if os.path.exists(self.database_path):
+            with open(self.database_path, "rb") as f:
+                self.database = pickle.load(f)
         
         # G - graph
         self.G = None
         # Load knn graph
-        if os.path.exists("knn_graph.pkl"):
+        if os.path.exists(self.graph_path):
             print("Loading precomputed graph...")
-            with open("knn_graph.pkl", "rb") as f:
+            with open(self.graph_path, "rb") as f:
                 self.G = pickle.load(f)
         # Initialize goal location
         self.goal = None
+        
+    def clear_cache(self):
+        """Clear all cache files"""
+        cache_files = [
+            "sift_descriptors.npy",
+            "codebook.pkl", 
+            "VLAD_database.pkl",
+            "knn_graph.pkl"
+        ]
+        
+        for cache_file in cache_files:
+            cache_path = os.path.join(self.cache_dir, cache_file)
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+                print(f"Removed {cache_path}")
         
 
     def reset(self):
@@ -155,20 +191,33 @@ class KeyboardPlayerPyGame(Player):
         """
         Display image from database based on its ID using OpenCV
         """
-        path = self.save_dir + f"image_{int(id):0{4}d}.png"
-        print(path)
-        if os.path.exists(path):
-            img = cv2.imread(path)
-            cv2.imshow(window_name, img)
-            cv2.waitKey(1)
-        else:
-            print(f"Image with ID {id} does not exist")
+        # Try different file extensions
+        for ext in ['.png', '.jpg', '.jpeg']:
+            path = self.save_dir + f"image_{int(id):0{4}d}{ext}"
+            if os.path.exists(path):
+                print(path)
+                img = cv2.imread(path)
+                cv2.imshow(window_name, img)
+                cv2.waitKey(1)
+                return
+        
+        # If no file found, try the numbered format used in exploration data
+        for ext in ['.png', '.jpg', '.jpeg']:
+            path = self.save_dir + f"{int(id):04d}{ext}"
+            if os.path.exists(path):
+                print(path)
+                img = cv2.imread(path)
+                cv2.imshow(window_name, img)
+                cv2.waitKey(1)
+                return
+        
+        print(f"Image with ID {id} does not exist")
 
     def compute_sift_features(self):
         """
         Compute SIFT features for images in the data directory
         """
-        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.png')])
+        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith(('.png', '.jpg', '.jpeg'))])
         sift_descriptors = list()
         for img in tqdm(files, desc="Processing images"):
             img = cv2.imread(os.path.join(self.save_dir, img))
@@ -250,9 +299,9 @@ class KeyboardPlayerPyGame(Player):
         if self.sift_descriptors is None:
             print("Computing SIFT features...")
             self.sift_descriptors = self.compute_sift_features()
-            np.save("sift_descriptors.npy", self.sift_descriptors)
+            np.save(self.sift_descriptors_path, self.sift_descriptors)
         else:
-            print("Loaded SIFT features from sift_descriptors.npy")
+            print(f"Loaded SIFT features from {self.sift_descriptors_path}")
 
         # KMeans clustering algorithm is used to create a visual vocabulary, also known as a codebook,
         # from the computed SIFT descriptors.
@@ -268,22 +317,23 @@ class KeyboardPlayerPyGame(Player):
         if self.codebook is None:
             print("Computing codebook...")
             self.codebook = KMeans(n_clusters=128, init='k-means++', n_init=5, verbose=1).fit(self.sift_descriptors)
-            pickle.dump(self.codebook, open("codebook.pkl", "wb"))
+            with open(self.codebook_path, "wb") as f:
+                pickle.dump(self.codebook, f)
         else:
-            print("Loaded codebook from codebook.pkl")
+            print(f"Loaded codebook from {self.codebook_path}")
         
         # get VLAD embedding for each image in the exploration phase
         if self.database is None:
             self.database = []
             print("Computing VLAD embeddings...")
-            exploration_observation = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.png')])
+            exploration_observation = natsorted([x for x in os.listdir(self.save_dir) if x.endswith(('.png', '.jpg', '.jpeg'))])
             for img in tqdm(exploration_observation, desc="Processing images"):
                 img = cv2.imread(os.path.join(self.save_dir, img))
                 VLAD = self.get_VLAD(img)
                 self.database.append(VLAD)
-            with open("VLAD_database.pkl", "wb") as f:
+            with open(self.database_path, "wb") as f:
                 pickle.dump(self.database, f)
-            print("VLAD database is saved")
+            print(f"VLAD database saved to {self.database_path}")
         if self.G is None:
             # Initialize graph
             self.G = nx.Graph()
@@ -311,9 +361,9 @@ class KeyboardPlayerPyGame(Player):
                     self.G.add_edge(i, neighbour, weight=dist)
             
             # Save the graph to avoid recomputation during each run
-            with open("knn_graph.pkl", "wb") as f:
+            with open(self.graph_path, "wb") as f:
                 pickle.dump(self.G, f)
-            print("Graph saved successfully!")
+            print(f"Graph saved successfully to {self.graph_path}!")
             
         # TODO: try tuning the leaf size for better performance
         print("Building BallTree...")
@@ -426,5 +476,24 @@ class KeyboardPlayerPyGame(Player):
 
 if __name__ == "__main__":
     import vis_nav_game
+    
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description='Baseline Level 1 Visual Navigation Player')
+    parser.add_argument('--force-regenerate', '-f', action='store_true', 
+                        help='Force regenerate all cache files (sift descriptors, codebook, VLAD database, graph)')
+    parser.add_argument('--clear-cache', '-c', action='store_true',
+                        help='Clear cache and exit without running the game')
+    
+    args = parser.parse_args()
+    
+    # Create player instance
+    player = KeyboardPlayerPyGame(force_regenerate=args.force_regenerate)
+    
+    # If only clearing cache, exit after clearing
+    if args.clear_cache:
+        player.clear_cache()
+        print("Cache cleared successfully!")
+        exit(0)
+    
     # Start the game with the KeyboardPlayerPyGame player
-    vis_nav_game.play(the_player=KeyboardPlayerPyGame())
+    vis_nav_game.play(the_player=player)
