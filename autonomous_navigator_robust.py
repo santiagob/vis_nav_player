@@ -31,7 +31,7 @@ class RobustAutonomousNavigator(Player):
         # because parent's __init__ calls reset() which needs these
         
         # Exploration data directory
-        self.save_dir = "data/exploration/"
+        self.save_dir = "data/images/"
         if not os.path.exists(self.save_dir):
             raise FileNotFoundError(f"Directory {self.save_dir} does not exist")
         
@@ -90,7 +90,7 @@ class RobustAutonomousNavigator(Player):
     
     def compute_sift_features(self):
         """Extract SIFT features from all exploration images"""
-        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.jpg')])
+        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.png')])
         self.num_images = len(files)
         sift_descriptors = []
         
@@ -219,7 +219,7 @@ class RobustAutonomousNavigator(Player):
         super(RobustAutonomousNavigator, self).pre_navigation()
         
         # Load exploration images list
-        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.jpg')])
+        files = natsorted([x for x in os.listdir(self.save_dir) if x.endswith('.png')])
         self.num_images = len(files)
         logging.info("Loading exploration images...")
         self.exploration_images = []

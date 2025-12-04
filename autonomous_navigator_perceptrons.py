@@ -1268,5 +1268,5 @@ if __name__ == "__main__":
     logging.info("=" * 60)
     
     # Use ORB for speed (can change to 'akaze', 'dinov2', or 'clip' if available)
-    player = AutonomousNavigatorPerceptrons(feature_type='orb')
+    player = AutonomousNavigatorPerceptrons(feature_type='dinov2')
     vis_nav_game.play(the_player=player)
